@@ -1,0 +1,7 @@
+# Cloudflare Pages — versão estática gratuita (sem servidor permanente)
+# Dashboard: build command "python3 build_static.py --sync --out dist",
+# output directory "dist". Alternativa: GitHub Actions diário com
+# "wrangler pages deploy dist" (ver .github/workflows/static-pages.yml).
+name = "planeador-viagem-nap-portugal"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-12-28"
