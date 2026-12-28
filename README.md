@@ -82,16 +82,65 @@ NAP anterior é igualmente preservado em caso de falha.
 
 ## Deploy
 
+### Cloudflare Pages (estático, sem custos, sem servidor permanente)
+
+Versão recomendada para publicação gratuita: a sincronização GTFS/catálogo
+acontece **em build**, os dados são exportados em JSON compacto e
+particionado por rede, e o cálculo de itinerários (diretos e com 1
+transbordo, incluindo caminhada até ~600 m) é feito **no browser**. O
+browser descarrega só o manifest, o índice de paragens e os ficheiros das
+redes necessárias; num transbordo entre redes avalia as redes de
+origem/destino e até 3 redes adicionais mais próximas do ponto de
+transbordo (limite declarado na interface, para não descarregar todas as
+redes num telemóvel). Inclui mapa de cobertura agregado, indicadores
+territoriais, downloads mobilityDCAT-AP (Turtle/JSON-LD), catálogo NAP em
+JSON e docs do perfil NeTEx.
+
+```bash
+python3 build_static.py --sync --out dist   # sincroniza + gera dist/
+# publicar dist/ no Cloudflare Pages, ou localmente:
+python3 -m http.server -d dist 8080
+```
+
+Configuração no Cloudflare Pages (ligar ao repositório GitHub):
+
+- **Build command:** `python3 build_static.py --sync --out dist`
+- **Build output directory:** `dist`
+- Sem variáveis de ambiente nem segredos para a build em si.
+
+Atualização diária dos dados, duas opções gratuitas:
+
+1. **GitHub Actions** (`.github/workflows/static-pages.yml`): corre
+   diariamente (~05:17 UTC), sincroniza, gera `dist/` e publica com
+   Wrangler. Requer os segredos do repositório `CLOUDFLARE_API_TOKEN`
+   (permissão Cloudflare Pages: Edit) e `CLOUDFLARE_ACCOUNT_ID`. Nota: a
+   integração que publicou este repositório não tem permissão para escrever
+   workflows — o ficheiro pode ter de ser adicionado manualmente no GitHub.
+2. **Deploy Hook do Cloudflare Pages** + agendamento externo (ex.: cron do
+   GitHub Actions só com `curl -X POST <deploy-hook>`, ou serviço de cron
+   gratuito): cada chamada volta a correr a build ligada ao repositório,
+   incluindo a sincronização. O URL do hook é um segredo — não o commite.
+
+Limites verificados em 2026-12-28 (Cloudflare Pages Free): **20.000
+ficheiros por site, 25 MiB por ficheiro, 500 builds/mês**. A build falha se
+algum ficheiro exceder 25 MiB e reporta contagens/tamanhos. As viagens são
+deduplicadas em padrões (sequência de paragens + tempos relativos), por isso
+cada rede fica num único JSON muito menor que os `stop_times` brutos.
+Limites da versão estática: os dados são os da última build (a data está no
+topo da página e em `data/manifest.json`); a build **aborta** se o catálogo
+NAP vier vazio ou alguma rede ficar sem paragens (para o deploy diário
+manter a versão anterior online em vez de publicar uma degradada;
+`--allow-missing` força a publicação); sem tarifas, sem tempo real, máximo
+1 transbordo.
+
+### Servidor Python (alternativa)
+
 - Qualquer servidor com Python: `DB_PATH=/caminho/data.db PORT=8080 python3 server.py`,
   atrás de um reverse proxy HTTPS. Agende `python3 sync.py` diariamente
   (cron/systemd timer) para manter os horários atualizados.
 - Docker: `docker build -t planeador-nap . && docker run -p 8080:8080 planeador-nap`
   (o `Dockerfile` sincroniza no arranque; para produção, monte um volume
   com `data.db` sincronizado à parte).
-- GitHub Pages (só estático) **não** serve a versão completa: sem servidor
-  não há cálculo de itinerários nem sincronização automática; uma versão
-  estática ficaria com os dados da data de empacotamento. A versão completa
-  precisa de um pequeno servidor (ex.: VPS, Fly.io, Render, Railway).
 
 ## Arquitetura
 
@@ -105,10 +154,20 @@ NAP anterior é igualmente preservado em caso de falha.
   `/api/territories`, `/api/catalog`, `/api/interoperability`,
   `/api/mobilitydcat.ttl`, `/api/mobilitydcat.jsonld`, `/api/plan`) +
   ficheiros estáticos e `docs/`, só com a biblioteca padrão.
-- `public/index.html` — interface (planeador, mapa de cobertura em canvas
-  sem mapa base de terceiros, indicadores territoriais, interoperabilidade).
+- `public/index.html` — interface da versão servidor (planeador, mapa de
+  cobertura em canvas sem mapa base de terceiros, indicadores territoriais,
+  interoperabilidade).
+- `build_static.py` + `static/` (`index.html`, `app.js`) — build estática
+  para Cloudflare Pages: exporta `dist/` com JSON particionado por rede
+  (`data/feeds/<rede>.json`, viagens deduplicadas em padrões), índice de
+  paragens, cobertura agregada, indicadores, interoperabilidade e downloads
+  mobilityDCAT-AP; o cálculo de itinerários corre no browser.
+- `wrangler.toml` — configuração Cloudflare Pages (`dist/`).
+- `.github/workflows/static-pages.yml` — build + deploy diário gratuito
+  (requer segredos Cloudflare; ver secção Deploy).
 - `docs/` — minuta v0.1 do perfil NeTEx português e exemplo XML mínimo.
-- `tests/` — testes locais com GTFS sintético (`python3 -m unittest discover -s tests`).
+- `tests/` — testes locais com GTFS sintético, incluindo a build estática
+  (`python3 -m unittest discover -s tests`).
 
 ## Dados, licenças e atribuições
 
