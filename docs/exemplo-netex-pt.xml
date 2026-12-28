@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Exemplo mínimo ilustrativo da minuta v0.1 de perfil NeTEx português
+     (proposta independente, não oficial). Dados fictícios de exemplo. -->
+<PublicationDelivery xmlns="http://www.netex.org.uk/netex" version="1.1">
+  <PublicationTimestamp>2026-12-28T12:00:00</PublicationTimestamp>
+  <ParticipantRef>PT-NAP-EXEMPLO</ParticipantRef>
+  <dataObjects>
+    <CompositeFrame id="PT-NAP-EXEMPLO:CompositeFrame:1" version="1">
+      <ValidBetween>
+        <FromDate>2026-12-28T00:00:00</FromDate>
+        <ToDate>2027-12-31T23:59:59</ToDate>
+      </ValidBetween>
+      <Codespaces>
+        <Codespace id="PT-NAP-EXEMPLO">
+          <Xmlns>PT-NAP-EXEMPLO</Xmlns>
+          <XmlnsUrl>urn:planeador-nap-pt:exemplo</XmlnsUrl>
+        </Codespace>
+      </Codespaces>
+      <frames>
+        <ResourceFrame id="PT-NAP-EXEMPLO:ResourceFrame:1" version="1">
+          <organisations>
+            <Operator id="PT-NAP-EXEMPLO:Operator:1" version="1">
+              <Name>Operador de Exemplo</Name>
+            </Operator>
+          </organisations>
+        </ResourceFrame>
+        <SiteFrame id="PT-NAP-EXEMPLO:SiteFrame:1" version="1">
+          <stopPlaces>
+            <StopPlace id="PT-NAP-EXEMPLO:StopPlace:1" version="1">
+              <Name>Paragem de Exemplo</Name>
+              <Centroid>
+                <Location>
+                  <Longitude>-9.1427</Longitude>
+                  <Latitude>38.7223</Latitude>
+                </Location>
+              </Centroid>
+              <TransportMode>bus</TransportMode>
+              <quays>
+                <Quay id="PT-NAP-EXEMPLO:Quay:1" version="1">
+                  <Name>Paragem de Exemplo</Name>
+                </Quay>
+              </quays>
+            </StopPlace>
+          </stopPlaces>
+        </SiteFrame>
+        <ServiceFrame id="PT-NAP-EXEMPLO:ServiceFrame:1" version="1">
+          <lines>
+            <Line id="PT-NAP-EXEMPLO:Line:1" version="1">
+              <Name>Linha de Exemplo</Name>
+              <ShortName>EX1</ShortName>
+              <TransportMode>bus</TransportMode>
+              <OperatorRef ref="PT-NAP-EXEMPLO:Operator:1" version="1"/>
+            </Line>
+          </lines>
+        </ServiceFrame>
+      </frames>
+    </CompositeFrame>
+  </dataObjects>
+</PublicationDelivery>
