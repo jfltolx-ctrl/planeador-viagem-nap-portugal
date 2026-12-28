@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Planeador de Viagem NAP Portugal (protótipo independente)</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0 auto;max-width:960px;padding:16px;line-height:1.45}
+input,button,select{font-size:1rem;padding:8px;margin:4px 0;width:100%;box-sizing:border-box}
+label{font-weight:600}.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:640px){.row{grid-template-columns:1fr}}
+.sug{border:1px solid #ccc;border-radius:8px}.sug button{text-align:left;background:none;border:0;border-bottom:1px solid #eee;cursor:pointer}
+.card{border:1px solid #ddd;border-radius:10px;padding:12px;margin:10px 0}
+.aviso{background:#fff7e0;border:1px solid #e5c15c;border-radius:10px;padding:10px}
+canvas{width:100%;height:auto;border:1px solid #ddd;border-radius:10px;background:#f4f8fb}
+small{color:#555}
+</style>
+</head>
+<body>
+<h1>Planeador de Viagem NAP Portugal</h1>
+<p class="aviso"><strong>Protótipo independente e não oficial.</strong> Sem ligação oficial ao IMT/NAP nem aos operadores.
+Horários planeados GTFS catalogados no NAP Portugal — confirme sempre com o operador. Sem tarifas.</p>
+
+<h2>Planear viagem</h2>
+<div class="row">
+  <div><label>Origem <input id="from" autocomplete="off" placeholder="Ex.: Rossio"></label><div class="sug" id="fromSug"></div></div>
+  <div><label>Destino <input id="to" autocomplete="off" placeholder="Ex.: Cascais"></label><div class="sug" id="toSug"></div></div>
+  <div><label>Data <input id="date" type="date"></label></div>
+  <div><label>Partir depois das <input id="time" type="time" value="08:00"></label></div>
+</div>
+<button id="go">Procurar itinerários (diretos ou com 1 transbordo)</button>
+<div id="results"></div>
+
+<h2>Mapa de cobertura</h2>
+<p>Distribuição espacial das paragens das redes <em>integradas</em> (grelha de densidade; cor = rede,
+tamanho = n.º de paragens na célula). Zonas sem pontos significam apenas
+<strong>«sem cobertura integrada/catalogada nos dados usados»</strong> — não ausência real de transporte público.</p>
+<label>Filtrar por rede <select id="feedFilter"><option value="">Todas as redes integradas</option></select></label>
+<canvas id="map" width="920" height="640"></canvas>
+<p><small>Projeção simples lon/lat sobre Portugal continental e ilhas (sem mapa base de terceiros).
+Clique numa célula para ver rede e contagem. <span id="mapInfo"></span></small></p>
+
+<h2>Indicadores territoriais</h2>
+<p>Paragens, linhas e redes integradas por <strong>comunidade intermunicipal (21),
+área metropolitana (2), Madeira e Açores</strong> — 25 entidades, atribuição por
+coordenadas às fronteiras NUTS III 2024 (Eurostat/GISCO). «Sem cobertura
+integrada nos dados usados» não significa ausência real de transporte público.</p>
+<div class="row">
+  <label>Pesquisar <input id="terrSearch" placeholder="Ex.: Algarve"></label>
+  <label>Tipo <select id="terrType"><option value="">Todos</option><option value="CIM">CIM</option>
+  <option value="AM">Áreas metropolitanas</option><option value="RA">Madeira e Açores</option></select></label>
+</div>
+<div id="territories"><p>A calcular indicadores…</p></div>
+
+<h2>Interoperabilidade</h2>
+<p>Metadados <strong>mobilityDCAT-AP</strong> gerados do catálogo publicado do
+NAP Portugal e dos feeds integrados, com verificações de propriedades
+obrigatórias e lacunas declaradas (periodicidade, licença e contacto não
+constam do catálogo — não inventados). Inclui ainda a
+<strong>minuta v0.1 de perfil NeTEx português</strong> (proposta independente,
+não oficial; derivada do EPIP e dos campos reais dos feeds).</p>
+<p>
+  <a href="/api/mobilitydcat.ttl">mobilityDCAT-AP (Turtle)</a> ·
+  <a href="/api/mobilitydcat.jsonld">mobilityDCAT-AP (JSON-LD)</a> ·
+  <a href="/docs/perfil-netex-pt-v0.1.md">Perfil NeTEx PT v0.1 (minuta)</a> ·
+  <a href="/docs/exemplo-netex-pt.xml">Exemplo NeTEx XML</a>
+</p>
+<div id="interop"></div>
+
+<h2>Cobertura e fontes</h2>
+<div id="feeds"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+let chosen={};
+function autocomplete(input,sug,key){
+  input.addEventListener('input',async()=>{
+    chosen[key]=null;
+    if(input.value.length<2){sug.innerHTML='';return}
+    const r=await (await fetch('/api/search?q='+encodeURIComponent(input.value))).json();
+    sug.innerHTML='';
+    r.stops.forEach(s=>{
+      const b=document.createElement('button');
+      b.textContent=`${s.name} — ${s.feed_name}`;
+      b.onclick=()=>{chosen[key]=s.feed+':'+s.stop_id;input.value=s.name;sug.innerHTML=''};
+      sug.appendChild(b);
+    });
+  });
+}
+autocomplete($('from'),$('fromSug'),'from');
+autocomplete($('to'),$('toSug'),'to');
+$('date').value=new Date().toISOString().slice(0,10);
+$('go').onclick=async()=>{
+  if(!chosen.from||!chosen.to){$('results').innerHTML='<p>Escolha origem e destino das sugestões.</p>';return}
+  $('results').innerHTML='<p>A calcular…</p>';
+  const u=`/api/plan?from=${encodeURIComponent(chosen.from)}&to=${encodeURIComponent(chosen.to)}&date=${$('date').value}&time=${$('time').value}`;
+  const r=await (await fetch(u)).json();
+  $('results').innerHTML=r.itineraries.length?r.itineraries.map(i=>
+    `<div class="card"><strong>${i.depart} → ${i.arrive}</strong> (${i.transfers?'1 transbordo':'direto'})`+
+    i.legs.map(l=>`<div>${l.depart} ${l.from} → ${l.arrive} ${l.to} · linha ${l.route||''} ${l.headsign?'('+l.headsign+')':''} · ${l.feed}${l.walk_m?` · caminhada ${l.walk_m} m`:''}</div>`).join('')+'</div>'
+  ).join(''):'<p>Sem itinerários diretos ou com um transbordo nos dados integrados para essa hora.</p>';
+};
+const COLORS=['#1f77b4','#d62728','#2ca02c','#9467bd','#ff7f0e','#17becf','#8c564b','#e377c2','#7f7f7f','#bcbd22','#393b79','#637939','#8c6d31','#843c39'];
+let cells=[],feedColor={};
+async function loadCoverage(){
+  const r=await (await fetch('/api/coverage')).json();
+  cells=r.cells;
+  r.feeds.forEach((f,i)=>{feedColor[f.id]=COLORS[i%COLORS.length];
+    const o=document.createElement('option');o.value=f.id;o.textContent=f.name;$('feedFilter').appendChild(o);});
+  $('feeds').innerHTML=r.feeds.map(f=>
+    `<div class="card"><span style="color:${feedColor[f.id]}">●</span> <strong>${f.name}</strong> (${f.mode}) — ${f.status}`+
+    `<br><small>${f.stops||0} paragens · ${f.routes||0} linhas · validade ${f.feed_start||'?'} a ${f.feed_end||'?'} · última sincronização ${f.last_sync||'—'}</small></div>`).join('');
+  draw();
+}
+function draw(){
+  const cv=$('map'),ctx=cv.getContext('2d'),filter=$('feedFilter').value;
+  ctx.clearRect(0,0,cv.width,cv.height);
+  const lonMin=-31.5,lonMax=-6,latMin=32,latMax=42.3; // continente + Madeira + Açores
+  const X=lon=>(lon-lonMin)/(lonMax-lonMin)*cv.width, Y=lat=>cv.height-(lat-latMin)/(latMax-latMin)*cv.height;
+  cells.filter(c=>!filter||c.feed===filter).forEach(c=>{
+    ctx.fillStyle=feedColor[c.feed]||'#333';ctx.globalAlpha=.75;
+    ctx.beginPath();ctx.arc(X(c.lon),Y(c.lat),Math.min(14,2+Math.sqrt(c.n)),0,7);ctx.fill();
+  });
+  ctx.globalAlpha=1;ctx.fillStyle='#333';ctx.font='13px system-ui';
+  ctx.fillText('Açores',X(-28.5),Y(39.3));ctx.fillText('Madeira',X(-17.2),Y(33.1));ctx.fillText('Portugal continental',X(-9.6),Y(41.9));
+}
+$('feedFilter').onchange=draw;
+$('map').onclick=e=>{
+  const r=$('map').getBoundingClientRect();
+  const lon=-31.5+(e.clientX-r.left)/r.width*25.5, lat=42.3-(e.clientY-r.top)/r.height*10.3;
+  const near=cells.filter(c=>Math.abs(c.lat-lat)<.12&&Math.abs(c.lon-lon)<.12)
+    .sort((a,b)=>b.n-a.n).slice(0,5);
+  $('mapInfo').textContent=near.length?near.map(c=>`${c.feed}: ${c.n} paragens`).join(' · ')
+    :'Sem cobertura integrada/catalogada nos dados usados nesta zona.';
+};
+loadCoverage();
+let terrData=[];
+async function loadTerritories(){
+  const r=await (await fetch('/api/territories')).json();
+  terrData=r.entities; renderTerritories();
+}
+function renderTerritories(){
+  const q=$('terrSearch').value.toLowerCase(), t=$('terrType').value;
+  const rows=terrData.filter(e=>(!t||e.type===t)&&e.name.toLowerCase().includes(q));
+  $('territories').innerHTML='<table style="width:100%;border-collapse:collapse"><tr><th align="left">Entidade</th><th>Paragens</th><th>Linhas</th><th>Redes</th><th>%</th><th>Paragens/100 km²</th></tr>'+
+    rows.map(e=>`<tr><td>${e.name} <small>(${e.type})</small>${e.label?` <small>— ${e.label}</small>`:''}`+
+      (e.subareas&&e.subareas.length?`<br><small>${e.subareas.map(sa=>`${sa.label}: ${sa.stops}`).join(' · ')}</small>`:'')+
+      `</td><td align="center">${e.stops}</td><td align="center">${e.routes}</td><td align="center">${e.networks}</td>`+
+      `<td align="center">${e.sharePct}</td><td align="center">${e.densityPer100Km2??'—'}</td></tr>`).join('')+'</table>';
+}
+$('terrSearch').oninput=renderTerritories; $('terrType').onchange=renderTerritories;
+loadTerritories();
+async function loadInterop(){
+  const r=await (await fetch('/api/interoperability')).json();
+  $('interop').innerHTML=`<div class="card"><strong>${r.catalogCount} registos</strong> do catálogo NAP · <strong>${r.integratedCount} redes integradas</strong>`+
+    r.checks.map(ch=>`<div><small>${ch.label}: ${ch.present}/${ch.total} — ${ch.note}</small></div>`).join('')+
+    '<div><strong>Lacunas:</strong></div>'+r.gaps.map(g=>`<div><small>· ${g}</small></div>`).join('')+
+    '<div><strong>Campos GTFS (evidência NeTEx):</strong></div>'+
+    r.fieldStats.map(f=>`<div><small>${f.label}: ${f.present}/${f.total}</small></div>`).join('')+'</div>';
+}
+loadInterop();
+</script>
+</body>
+</html>
