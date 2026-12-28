@@ -101,7 +101,11 @@ def sync_catalog(db, integrated_ids):
         payload = json.dumps({"local": "pt", "rowsNumber": 300, "pageIndex": 0, "published": True}).encode()
         recs = json.loads(download(NAP_CATALOG_API, data=payload, timeout=60))
         if isinstance(recs, dict):
-            recs = recs.get("data") or recs.get("results") or []
+            # Formato atual da API: {"isSuccess":true,"dto":{"records":87,
+            # "multimodalSupplySimpleOutputDTOs":[...]}} (verificado 2026-12-28)
+            dto = recs.get("dto") or {}
+            recs = (dto.get("multimodalSupplySimpleOutputDTOs")
+                    or recs.get("data") or recs.get("results") or [])
         if not recs:
             raise ValueError("catálogo NAP vazio")
         cur = db.cursor(); cur.execute("BEGIN")
