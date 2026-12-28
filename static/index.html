@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Planeador de Viagem NAP Portugal (protótipo independente)</title>
+<meta name="description" content="Protótipo independente de planeamento de viagens em transporte público em Portugal, com dados GTFS catalogados no NAP Portugal.">
+<style>
+body{font-family:system-ui,sans-serif;margin:0 auto;max-width:960px;padding:16px;line-height:1.45}
+input,button,select{font-size:1rem;padding:8px;margin:4px 0;width:100%;box-sizing:border-box}
+label{font-weight:600}.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:640px){.row{grid-template-columns:1fr}}
+.sug{border:1px solid #ccc;border-radius:8px}.sug button{text-align:left;background:none;border:0;border-bottom:1px solid #eee;cursor:pointer}
+.card{border:1px solid #ddd;border-radius:10px;padding:12px;margin:10px 0}
+.aviso{background:#fff7e0;border:1px solid #e5c15c;border-radius:10px;padding:10px}
+canvas{width:100%;height:auto;border:1px solid #ddd;border-radius:10px;background:#f4f8fb}
+small{color:#555}table{width:100%;border-collapse:collapse}td,th{padding:4px}
+</style>
+</head>
+<body>
+<h1>Planeador de Viagem NAP Portugal</h1>
+<p class="aviso"><strong>Protótipo independente e não oficial.</strong> Sem ligação oficial ao IMT/NAP nem aos operadores.
+Horários planeados GTFS catalogados no NAP Portugal — confirme sempre com o operador. Sem tarifas nem tempo real.
+<span id="buildInfo"></span></p>
+
+<h2>Planear viagem</h2>
+<div class="row">
+  <div><label>Origem <input id="from" autocomplete="off" placeholder="Ex.: Rossio"></label><div class="sug" id="fromSug"></div></div>
+  <div><label>Destino <input id="to" autocomplete="off" placeholder="Ex.: Cascais"></label><div class="sug" id="toSug"></div></div>
+  <div><label>Data <input id="date" type="date"></label></div>
+  <div><label>Partir depois das <input id="time" type="time" value="08:00"></label></div>
+</div>
+<button id="go">Procurar itinerários (diretos ou com 1 transbordo)</button>
+<p><small>O cálculo é feito no seu browser sobre os dados desta publicação estática.
+Para limitar o peso no telemóvel, num transbordo entre redes são avaliadas as
+redes de origem/destino e até 3 redes adicionais mais próximas do ponto de
+transbordo; itinerários com mais transbordos não são calculados.</small></p>
+<div id="results"></div>
+
+<h2>Mapa de cobertura</h2>
+<p>Distribuição espacial das paragens das redes <em>integradas</em> (grelha de densidade; cor = rede,
+tamanho = n.º de paragens na célula). Zonas sem pontos significam apenas
+<strong>«sem cobertura integrada/catalogada nos dados usados»</strong> — não ausência real de transporte público.</p>
+<label>Filtrar por rede <select id="feedFilter"><option value="">Todas as redes integradas</option></select></label>
+<canvas id="map" width="920" height="640"></canvas>
+<p><small>Projeção simples lon/lat sobre Portugal continental e ilhas (sem mapa base de terceiros).
+Clique numa célula para ver rede e contagem. <span id="mapInfo"></span></small></p>
+
+<h2>Indicadores territoriais</h2>
+<p>Paragens, linhas e redes integradas por <strong>comunidade intermunicipal (21),
+área metropolitana (2), Madeira e Açores</strong> — 25 entidades, atribuição por
+coordenadas às fronteiras NUTS III 2024 (Eurostat/GISCO). «Sem cobertura
+integrada nos dados usados» não significa ausência real de transporte público.</p>
+<div class="row">
+  <label>Pesquisar <input id="terrSearch" placeholder="Ex.: Algarve"></label>
+  <label>Tipo <select id="terrType"><option value="">Todos</option><option value="CIM">CIM</option>
+  <option value="AM">Áreas metropolitanas</option><option value="RA">Madeira e Açores</option></select></label>
+</div>
+<div id="territories"><p>A carregar indicadores…</p></div>
+
+<h2>Interoperabilidade</h2>
+<p>Metadados <strong>mobilityDCAT-AP</strong> gerados do catálogo publicado do
+NAP Portugal e dos feeds integrados, com verificações de propriedades
+obrigatórias e lacunas declaradas (periodicidade, licença e contacto não
+constam do catálogo — não inventados). Inclui ainda a
+<strong>minuta v0.1 de perfil NeTEx português</strong> (proposta independente,
+não oficial; derivada do EPIP e dos campos reais dos feeds).</p>
+<p>
+  <a href="data/mobilitydcat-ap-nap-portugal.ttl" download>mobilityDCAT-AP (Turtle)</a> ·
+  <a href="data/mobilitydcat-ap-nap-portugal.jsonld" download>mobilityDCAT-AP (JSON-LD)</a> ·
+  <a href="docs/perfil-netex-pt-v0.1.md">Perfil NeTEx PT v0.1 (minuta)</a> ·
+  <a href="docs/exemplo-netex-pt.xml">Exemplo NeTEx XML</a> ·
+  <a href="data/catalog.json">Catálogo NAP (JSON)</a>
+</p>
+<div id="interop"></div>
+
+<h2>Cobertura e fontes</h2>
+<div id="feeds"></div>
+<footer><p><small>Código aberto (MIT) em
+<a href="https://github.com/jfltolx-ctrl/planeador-viagem-nap-portugal">github.com/jfltolx-ctrl/planeador-viagem-nap-portugal</a>.
+Os dados GTFS mantêm os termos de cada operador/fornecedor; fronteiras
+territoriais © Eurostat/GISCO (NUTS 2024), simplificadas.</small></p></footer>
+<script src="app.js"></script>
+</body>
+</html>
