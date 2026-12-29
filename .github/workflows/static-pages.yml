@@ -1,0 +1,46 @@
+name: Publicar site estático (Cloudflare Pages)
+
+# Atualização diária dos dados + deploy gratuito no Cloudflare Pages.
+# Requer segredos do repositório (Settings > Secrets and variables > Actions):
+#   CLOUDFLARE_API_TOKEN  (permissão Cloudflare Pages: Edit)
+#   CLOUDFLARE_ACCOUNT_ID
+# Sem segredos, o workflow falha no passo de deploy — não publica nada.
+# Alternativa sem segredos no GitHub: ligar o repositório ao Cloudflare Pages
+# (build command abaixo) e agendar um Deploy Hook diário externo.
+
+on:
+  schedule:
+    - cron: "17 5 * * *" # diário ~05:17 UTC
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths:
+      - "build_static.py"
+      - "static/**"
+      - "sync.py"
+      - "server.py"
+      - "feeds.json"
+      - "territories.json"
+      - "docs/**"
+
+jobs:
+  build-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Testes
+        run: python3 -m unittest discover -s tests
+      - name: Sincronizar feeds e gerar site estático
+        env:
+          SYNC_RETRIES: "3"
+        run: python3 build_static.py --sync --out dist
+      - name: Publicar no Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=planeador-viagem-nap-portugal
